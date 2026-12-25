@@ -94,6 +94,77 @@ def group_split_records(
     return train_items, val_items, test_items, warnings
 
 
+def split_records_globally(
+    records: List[Dict[str, Any]],
+    val_ratio: float = 0.1,
+    test_ratio: float = 0.1,
+    seed: int = 42,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
+    """Split all classes together so a recording_id can never cross a split."""
+    groups: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    class_groups: Dict[str, List[str]] = defaultdict(list)
+    recording_classes: Dict[str, set[str]] = defaultdict(set)
+    for item in records:
+        recording_id = item["recording_id"]
+        groups[recording_id].append(item)
+        recording_classes[recording_id].add(item["class_name"])
+        if recording_id not in class_groups[item["class_name"]]:
+            class_groups[item["class_name"]].append(recording_id)
+
+    conflicts = {recording_id: names for recording_id, names in recording_classes.items() if len(names) > 1}
+    if conflicts:
+        details = "; ".join(f"{recording_id}: {sorted(names)}" for recording_id, names in sorted(conflicts.items()))
+        raise ValueError(f"Одинаковые recording_id найдены в разных классах: {details}")
+
+    rng = np.random.RandomState(seed)
+    warnings: List[str] = []
+    train_ids: set[str] = set()
+    val_ids: set[str] = set()
+    test_ids: set[str] = set()
+    for class_name, group_ids in sorted(class_groups.items()):
+        group_ids = sorted(group_ids)
+        rng.shuffle(group_ids)
+        n_groups = len(group_ids)
+        if n_groups == 1:
+            warnings.append(f"⚠️ Класс '{class_name}' имеет 1 независимую запись: только train.")
+            train_ids.update(group_ids)
+            continue
+        if n_groups == 2:
+            warnings.append(f"⚠️ Класс '{class_name}' имеет 2 независимые записи: train/val, без test.")
+            train_ids.add(group_ids[0])
+            val_ids.add(group_ids[1])
+            continue
+
+        n_test = max(1, int(round(n_groups * test_ratio)))
+        n_val = max(1, int(round(n_groups * val_ratio)))
+        while n_test + n_val >= n_groups:
+            if n_test >= n_val and n_test > 1:
+                n_test -= 1
+            elif n_val > 1:
+                n_val -= 1
+            else:
+                break
+        test_ids.update(group_ids[:n_test])
+        val_ids.update(group_ids[n_test:n_test + n_val])
+        train_ids.update(group_ids[n_test + n_val:])
+
+    def collect(ids: set[str]) -> List[Dict[str, Any]]:
+        return [item for gid in sorted(ids) for item in groups[gid]]
+
+    # Report classes with too few independent sources to cover every split.
+    all_classes = sorted({item["class_name"] for item in records})
+    for split_name, ids in (("train", train_ids), ("val", val_ids), ("test", test_ids)):
+        present = {item["class_name"] for gid in ids for item in groups[gid]}
+        missing = sorted(set(all_classes) - present)
+        if missing:
+            warnings.append(
+                f"⚠️ В {split_name} отсутствуют классы {missing}; "
+                "нужны дополнительные независимые записи для оценки."
+            )
+
+    return collect(train_ids), collect(val_ids), collect(test_ids), warnings
+
+
 def prepare_dataset(
     data_dir: str = "./dataset",
     artifacts_dir: str = "./artifacts",
@@ -125,10 +196,9 @@ def prepare_dataset(
 
     label2idx = {c: i for i, c in enumerate(classes)}
 
-    train_all: List[Dict[str, Any]] = []
-    val_all: List[Dict[str, Any]] = []
-    test_all: List[Dict[str, Any]] = []
+    all_records: List[Dict[str, Any]] = []
     all_warnings: List[str] = []
+    recording_class_names: Dict[str, set] = defaultdict(set)
 
     print("\nСтатистика классов и файлов:")
     for cls in classes:
@@ -147,14 +217,30 @@ def prepare_dataset(
                 "recording_id": rec_id,
                 "class_name": cls,
             })
+            recording_class_names[rec_id].add(cls)
 
-        tr, vl, ts, warns = group_split_records(
-            class_items, val_ratio=val_ratio, test_ratio=test_ratio, seed=seed
+        all_records.extend(class_items)
+
+    cross_class_groups = {
+        recording_id: names
+        for recording_id, names in recording_class_names.items()
+        if len(names) > 1
+    }
+    if cross_class_groups:
+        details = "; ".join(
+            f"{recording_id}: {sorted(names)}"
+            for recording_id, names in sorted(cross_class_groups.items())
         )
-        train_all.extend(tr)
-        val_all.extend(vl)
-        test_all.extend(ts)
-        all_warnings.extend(warns)
+        raise ValueError(
+            "Одинаковые recording_id найдены в разных классах. Это может быть "
+            "утечкой или конфликтом разметки; задайте глобально уникальный "
+            f"--recording-regex/ID источника и проверьте данные: {details}"
+        )
+
+    train_all, val_all, test_all, split_warnings = split_records_globally(
+        all_records, val_ratio=val_ratio, test_ratio=test_ratio, seed=seed
+    )
+    all_warnings.extend(split_warnings)
 
     for w in all_warnings:
         print(w)

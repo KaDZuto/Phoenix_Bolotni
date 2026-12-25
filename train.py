@@ -152,6 +152,12 @@ def train(args):
 
     train_jsonl = artifacts_dir / "train.jsonl"
     val_jsonl = artifacts_dir / "val.jsonl"
+    test_jsonl = artifacts_dir / "test.jsonl"
+    if not test_jsonl.exists():
+        raise FileNotFoundError(
+            f"Не найден независимый test split: {test_jsonl}. "
+            "Сначала запустите prepare_data.py; итоговая метрика не должна считаться на train/val."
+        )
 
     train_ds = BirdLogMelDataset(
         train_jsonl,
@@ -183,7 +189,6 @@ def train(args):
 
     best_f1 = -1.0
     history = []
-    best_pred, best_true = None, None
 
     for epoch in range(1, args.epochs + 1):
         model.train()
@@ -247,8 +252,6 @@ def train(args):
 
         if val_f1 > best_f1:
             best_f1 = val_f1
-            best_pred = all_pred
-            best_true = all_true
             torch.save({
                 "model": model.state_dict(),
                 "classes": classes,
@@ -277,7 +280,8 @@ def train(args):
         "args": vars(args),
         "classes_count": num_classes,
         "classes": classes,
-        "best_macro_f1": best_f1,
+        "best_val_macro_f1": best_f1,
+        "final_metrics_split": "test",
         "library_versions": {
             "torch": torch.__version__,
             "torchvision": sys.modules.get("torchvision").__version__ if "torchvision" in sys.modules else None,
@@ -293,13 +297,37 @@ def train(args):
     with open(out_dir / "model_config.json", "w", encoding="utf-8") as f:
         json.dump(CONFIG, f, ensure_ascii=False, indent=2)
 
-    # 3. Classification Report & Confusion Matrix
-    if best_true is not None and len(best_true) > 0:
-        target_names = [classes[i] for i in sorted(list(set(best_true) | set(best_pred)))]
-        labels_present = sorted(list(set(best_true) | set(best_pred)))
+    # Final evaluation uses the held-out test split exactly once.
+    test_ds = BirdLogMelDataset(test_jsonl, train=False)
+    if len(test_ds) == 0:
+        raise ValueError("Test split пуст: нельзя заявить независимую итоговую оценку.")
+    test_dl = DataLoader(test_ds, batch_size=args.batch_size, pin_memory=pin_mem)
+    checkpoint = torch.load(out_dir / "best.pth", map_location=args.device, weights_only=False)
+    model.load_state_dict(checkpoint["model"])
+    model.eval()
+    test_pred_parts, test_true_parts = [], []
+    with torch.no_grad():
+        for x, y in test_dl:
+            logits = model(x.to(args.device))
+            test_pred_parts.append(logits.argmax(1).cpu().numpy())
+            test_true_parts.append(y.numpy())
+    test_pred = np.concatenate(test_pred_parts)
+    test_true = np.concatenate(test_true_parts)
+    test_macro_f1 = f1_score(
+        test_true, test_pred, average="macro", labels=list(range(num_classes)), zero_division=0
+    )
+    run_cfg["test_macro_f1"] = test_macro_f1
+    with open(out_dir / "run_config.json", "w", encoding="utf-8") as f:
+        json.dump(run_cfg, f, ensure_ascii=False, indent=2)
+    print(f"\n🔒 Финальная независимая оценка: Test Macro-F1={test_macro_f1:.4f}")
+
+    # Classification Report & Confusion Matrix on TEST only.
+    if len(test_true) > 0:
+        labels_present = list(range(num_classes))
+        target_names = classes
 
         report_dict = classification_report(
-            best_true, best_pred, labels=labels_present, target_names=target_names, output_dict=True, zero_division=0
+            test_true, test_pred, labels=labels_present, target_names=target_names, output_dict=True, zero_division=0
         )
         with open(out_dir / "classification_report.json", "w", encoding="utf-8") as f:
             json.dump(report_dict, f, ensure_ascii=False, indent=2)
@@ -319,7 +347,7 @@ def train(args):
                     ])
 
         # Confusion Matrix
-        cm = confusion_matrix(best_true, best_pred, labels=labels_present)
+        cm = confusion_matrix(test_true, test_pred, labels=labels_present)
         with open(out_dir / "confusion_matrix.csv", "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow([""] + target_names)
@@ -348,7 +376,7 @@ def train(args):
             print(f"{c_name:30s} | {score:.4f} | {prec:.4f}    | {rec:.4f} | {supp:6d}")
         print("=" * 65)
 
-    print(f"\n✅ Обучение успешно завершено! Лучший Macro-F1: {best_f1:.4f}")
+    print(f"\n✅ Обучение успешно завершено! Val Macro-F1: {best_f1:.4f}; Test Macro-F1: {test_macro_f1:.4f}")
     print(f"Все артефакты сохранены в: {out_dir.resolve()}")
 
 

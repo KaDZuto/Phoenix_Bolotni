@@ -1,0 +1,38 @@
+{
+  "window": {
+    "accuracy": 0.515625,
+    "macro_f1": 0.23144586894586894,
+    "balanced_accuracy": 0.2495698924731183
+  },
+  "recording": {
+    "accuracy": 0.5308641975308642,
+    "macro_f1": 0.20022296544035673,
+    "balanced_accuracy": 0.2431451612903226,
+    "covered_accuracy": 0.5308641975308642
+  },
+  "detection": {
+    "precision": 0.6111111111111112,
+    "recall": 0.36666666666666664,
+    "f1": 0.4583333333333333,
+    "balanced_accuracy": 0.6147058823529412,
+    "detected_count": 18,
+    "true_target_count": 30
+  },
+  "coverage": 1.0,
+  "abstention_rate": 0.0,
+  "negative_rate": 0.7777777777777778,
+  "support": {
+    "_background": 31,
+    "_noise": 20,
+    "carduelis_carduelis": 4,
+    "coloeus_monedula": 3,
+    "columba_palumbus": 3,
+    "corvus_frugilegus": 3,
+    "fringilla_coelebs": 3,
+    "hirundo_rustica": 2,
+    "parus_major": 3,
+    "pica_pica": 3,
+    "strix_aluco": 3,
+    "turdus_merula": 3
+  }
+}

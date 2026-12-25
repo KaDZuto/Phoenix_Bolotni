@@ -7,8 +7,13 @@ artifacts/
 model_output/
 reports/
 dataset/
+dataset_pilot/
+dataset_commons_russia/
+model_output_pilot/
+model_output_pilot_smoke/
 venv/
 .venv/
+.venv-phoenix/
 ENV/
 *.egg-info/
 dist/
@@ -25,3 +30,43 @@ server/debug_audio/
 server/*.db
 server/*.db-journal
 
+# Local working notes and huge backups
+.obsidian/
+шина.md
+Phoenix_Bolotni_HF_Training_v2_original_backup.ipynb
+.cache_hf/
+
+# Training run: keep small metadata + portable ONNX, not datasets/checkpoints
+hf_run_v3/*
+!hf_run_v3/best.onnx
+!hf_run_v3/classes.json
+!hf_run_v3/species_ru.json
+!hf_run_v3/run_config.json
+!hf_run_v3/validation_calibration.json
+!hf_run_v3/test_metrics.json
+!hf_run_v3/manifest_all.csv
+!hf_run_v3/selected_manifest.csv
+
+# Flutter build/cache artifacts
+field_annotator/.dart_tool/
+field_annotator/.idea/
+field_annotator/.flutter-plugins
+field_annotator/.flutter-plugins-dependencies
+field_annotator/build/
+field_annotator/android/.gradle/
+field_annotator/android/.kotlin/
+field_annotator/android/local.properties
+field_annotator/ios/Pods/
+field_annotator/ios/.symlinks/
+field_annotator/ios/Flutter/ephemeral/
+field_annotator/macos/Pods/
+field_annotator/linux/flutter/ephemeral/
+field_annotator/windows/flutter/ephemeral/
+# Duplicate model asset is produced from hf_run_v3/best.onnx
+field_annotator/assets/models/*.onnx
+
+# Downloaded studio media, local databases, and external training sets
+studio/data/
+web_studio/data/
+training_data/
+/data/

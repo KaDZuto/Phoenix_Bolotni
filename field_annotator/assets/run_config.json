@@ -1,0 +1,77 @@
+{
+  "args": {
+    "project_root": "/home/alexius/Projects/Phoenix_Bolotni-main",
+    "out_dir": "hf_run_v3",
+    "cache_dir": ".cache_hf",
+    "docs_dir": "docs",
+    "max_per_species": 15,
+    "max_unknown_per_taxon": 3,
+    "max_unknown_birds": 96,
+    "background_per_type": 40,
+    "windows_per_recording": 2,
+    "epochs": 22,
+    "batch_size": 32,
+    "lr_backbone": 0.0002,
+    "lr_head": 0.001,
+    "patience": 6,
+    "seed": 42,
+    "device": "cuda",
+    "download_workers": 6,
+    "keep_raw": false
+  },
+  "classes": [
+    "_background",
+    "_noise",
+    "carduelis_carduelis",
+    "coloeus_monedula",
+    "columba_palumbus",
+    "corvus_frugilegus",
+    "fringilla_coelebs",
+    "hirundo_rustica",
+    "parus_major",
+    "pica_pica",
+    "strix_aluco",
+    "turdus_merula"
+  ],
+  "best_val_macro_f1": 0.3299124555312674,
+  "best_epoch": 15,
+  "threshold": 0.6599999999999999,
+  "threshold_method": "joint validation macro-F1 + accuracy (coverage >= 0.40)",
+  "reject_threshold": 0.0,
+  "reject_validation": {
+    "coverage": 1.0,
+    "accuracy": 0.5783132530120482
+  },
+  "validation_calibration": {
+    "score": 0.3725892159448773,
+    "macro_f1": 0.3436735532942749,
+    "accuracy": 0.5783132530120482,
+    "coverage": 1.0
+  },
+  "aggregation": "mean",
+  "sources": {
+    "birds": 246,
+    "background": 160
+  },
+  "counts": {
+    "test": 128,
+    "val": 128,
+    "train": 383
+  },
+  "source_recordings": {
+    "train": 242,
+    "val": 83,
+    "test": 81,
+    "total": 406
+  },
+  "disk_free_start_gb": 23.466529846191406,
+  "disk_free_end_gb": 23.464916229248047,
+  "run_dir_gb": 0.3750051697716117,
+  "device": "cuda",
+  "torch": "2.5.1+cu124",
+  "onnx": {
+    "path": "/home/alexius/Projects/Phoenix_Bolotni-main/hf_run_v3/best.onnx",
+    "size_mb": 15.34,
+    "max_abs_diff": 3.719329833984375e-05
+  }
+}
